@@ -1,0 +1,15 @@
+vendor/
+models/
+.work/
+node_modules/
+web/node_modules/
+web/dist/
+*.log
+*.done
+.env
+*.pem
+*.key
+.runtime/
+docs/SPEC.md
+docs/mockup/
+.runtime/

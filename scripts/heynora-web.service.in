@@ -1,0 +1,15 @@
+[Unit]
+Description=Hey Nora web app
+After=network.target heynora-ollama.service heynora-vui.service
+
+[Service]
+Type=simple
+WorkingDirectory=@PROJECT_DIR@
+ExecStart=/usr/bin/python3 "@PROJECT_DIR@/scripts/service.py" run
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=45
+EnvironmentFile=-%h/.config/hey-nora/web.env
+
+[Install]
+WantedBy=default.target

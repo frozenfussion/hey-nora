@@ -1,0 +1,206 @@
+# QUICK GUIDE
+
+Hey Nora is a talking 3D companion. Nora hears you through the mic on your computer or phone. Your PC makes her replies.
+
+1. **Get the project.** Open a terminal in the Hey Nora folder. On a new PC, you can get there with these commands.
+
+   ```bash
+   git clone https://github.com/frozenfussion/hey-nora.git
+   cd hey-nora
+   ls assets/nora.vrm scripts/install.sh
+   ```
+
+   **Good result** — You see both file names. Run the rest of the commands in this folder.
+
+2. **Install.** Use the internet for this step and for the first model download.
+
+   ```bash
+   ./scripts/install.sh
+   ```
+
+   **Good result** — You see `Install complete`. If Ollama and Vui are running already, the installer uses them. On a fresh PC it puts private copies in `.runtime/`. It builds the page in `web/dist/`.
+
+3. **Start.** On a fresh PC, keep the terminal open while the brain and voice download.
+
+   ```bash
+   ./scripts/start.sh
+   ```
+
+   **Good result** — You see `Hey Nora is running at http://localhost:8088`. Open that address on the PC. Nora appears on the stage with a Ready badge.
+
+4. **Try one question.**
+
+   ```bash
+   curl -fsS http://localhost:8088/health
+   ```
+
+   **Good result** — The terminal says `Hey Nora is running`. In the page, tap the gold mic, allow microphone access and say “Hi Nora, what makes a rainbow?” Your words appear, then Nora speaks and her lips move. Start talking during her reply to cut in. **Stop** cuts off her voice. Tap the listening mic to mute it. You can also type and press Enter. On a phone, scroll just below the mic controls to open **Conversation · Or type instead…**.
+
+   For a terminal voice test, close any active chat and run the following.
+
+   ```bash
+   node web/test/voice.mjs
+   ```
+
+   **Good result** — You see a count of PCM audio bytes and Nora’s short introduction. The test releases the voice connection as soon as it finishes.
+
+5. **Check, stop and restart.**
+
+   ```bash
+   ./scripts/status.sh
+   ./scripts/stop.sh
+   ./scripts/status.sh
+   ./scripts/start.sh
+   ```
+
+   **Good result** — The first check says `running`, the second says `stopped`, then Nora starts again. Stop followed by start is a restart. The scripts manage the web app and any private engines they launched. Engines already running under their own services keep running.
+
+6. **Read the log.**
+
+   ```bash
+   tail -n 40 logs/heynora-web.log
+   ```
+
+   **Good result** — A normal script start includes `Hey Nora listening on port 8088`. For a web app started by the user service, use this command instead.
+
+   ```bash
+   journalctl --user -u heynora-web.service -n 40 --no-pager
+   ```
+
+   **Good result** — You see the web service’s recent messages once the owner has installed and started it.
+
+7. **Change settings.** Click **Settings**, or the three lines on a phone. Pick **Funny**, **Friendly**, **Teacher** or **Storyteller**. Move **Talking speed**, or use **Play sample** to hear Maeve. **AI model** lists the brain models already installed. **Speech recognition runs on** lets you choose the graphics card or processor when both are available. Click **Done**.
+
+   **Good result** — The selected chip turns gold. Your next answer uses that personality. Speed changes during playback. Model and recognition changes apply to the shared engine. This browser keeps its personality and speed settings.
+
+   **Memory** — Nora can save details from your chats on this PC. **Forget everything** asks for confirmation and clears Vui’s saved memories. **Clear** empties the visible conversation. Closing the tab releases the voice session.
+
+8. **Add your own character.** Make a character in VRoid Studio. Export it as **VRM 1.0**. Open **Settings** and click **Add your own character**, or drop the file on that card. Click **Done**.
+
+   **Good result** — Your character appears on the same stage and moves with Nora’s voice. The file stays in the browser for this visit. Pick the **Nora** card to switch back. For a permanent default, keep a backup of `assets/nora.vrm`, replace it with your exported file of the same name, then run the commands below.
+
+   ```bash
+   (cd web && npm run build)
+   ```
+
+   **Good result** — The build finishes. Reload the page to see your default character.
+
+9. **Talk from a phone or another computer.** Connect both devices to the same home network. The microphone needs HTTPS. On the PC running Nora, create the self-signed certificate once using the [certificate setup below](#create-the-home-network-certificate). It saves `HEYNORA_TLS_CERT` and `HEYNORA_TLS_KEY` in `~/.config/hey-nora/web.env`. For a manually started app, run these commands in the project folder.
+
+   ```bash
+   set -a
+   . "$HOME/.config/hey-nora/web.env"
+   set +a
+   ./scripts/stop.sh
+   ./scripts/start.sh
+   ```
+
+   If Nora runs as a user service, its owner can restart it to load the same file. On the other device, open `https://<your-pc>:8445`, replacing `<your-pc>` with the name or home-network address printed during setup. Accept the certificate warning for your own PC, then allow the microphone. If the browser requires a trusted certificate, trust the public `web.pem` on that device.
+
+   **Good result** — You see Nora and tapping the mic shows Listening. If the page will not open, allow incoming TCP port 8445 from your home network in the PC’s firewall. Keep router port forwarding off.
+
+10. **After a reboot.** Sign in, open the project folder and run the commands below.
+
+    ```bash
+    ./scripts/status.sh
+    ./scripts/start.sh
+    ```
+
+    **Good result** — Nora is running again. For automatic start at sign-in, the PC owner can use the user-service template described below.
+
+11. **Uninstall the app.** If the owner installed the optional service, remove it first using the service instructions below.
+
+    ```bash
+    ./scripts/uninstall.sh
+    ```
+
+    **Good result** — You see `Uninstalled Hey Nora`. Project files, characters, logs, model caches and other services stay on disk. On a fresh install, installing again recreates the private engines.
+
+## Hardware and downloads
+
+Use x86-64 Ubuntu, an NVIDIA RTX 30-series or newer GPU with at least 8 GB of VRAM, a working NVIDIA driver, a microphone, speakers or headphones, and a browser with WebGL 2 and Web Audio. The reference PC has an RTX 3090. Close other GPU workloads if memory runs low. Leave room for several gigabytes of weights, Python wheels and the voice runtime. More space is needed during installation.
+
+The scripts use Bash, Python 3, curl, git, tar, zstd, flock, Node 18.19.1 or newer, and npm. The fresh voice install uses uv to obtain Python 3.12 and the packages in Vui’s lockfile. The optional phone connection uses OpenSSL. A fresh start downloads Qwen through Ollama and voice and recognition weights as needed. Once downloaded, the page, fonts, character, speech and language model all run locally. A newly selected recognition model may need its own first download.
+
+## Create the home-network certificate
+
+Use HTTPS for the phone’s mic. The desktop address `localhost` always means the device you are holding. On the PC, generate a self-signed certificate for its name and home-network address. Run this in the project folder.
+
+```bash
+tls_dir="$HOME/.config/hey-nora"
+mkdir -p "$tls_dir"
+chmod 700 "$tls_dir"
+pc_name=$(hostname -s)
+lan_address=$(ip -4 route get "$(ip -4 route show default | awk 'NR==1 {print $3}')" | awk '{for(i=1;i<=NF;i++) if($i=="src") print $(i+1)}')
+test -n "$lan_address" && openssl req -x509 -newkey rsa:3072 -nodes -days 365 \
+  -subj "/CN=Hey Nora" -addext "subjectAltName=IP:$lan_address,DNS:$pc_name,DNS:localhost" \
+  -keyout "$tls_dir/web.key" -out "$tls_dir/web.pem"
+chmod 600 "$tls_dir/web.key"
+export HEYNORA_TLS_CERT="$tls_dir/web.pem" HEYNORA_TLS_KEY="$tls_dir/web.key"
+printf 'HEYNORA_TLS_CERT="%s"\nHEYNORA_TLS_KEY="%s"\n' "$HEYNORA_TLS_CERT" "$HEYNORA_TLS_KEY" > "$tls_dir/web.env"
+printf 'Open https://%s:8445 or https://%s:8445 on the other device\n' "$pc_name" "$lan_address"
+```
+
+**Good result** — You see the addresses to use in step 9. Keep `web.key` on the PC. If the PC’s network address changes, generate a new certificate before connecting by that address again. For a manual start in a new terminal, load `web.env` as shown in step 9.
+
+## Optional automatic start for the PC owner
+
+Install the template only after a successful manual test. These commands let the owner move the running app under their user service. Run them from the project folder on the PC.
+
+```bash
+./scripts/stop.sh
+mkdir -p "$HOME/.config/systemd/user"
+python3 - <<'PY'
+from pathlib import Path
+root = str(Path.cwd()).replace('\\', '\\\\').replace('"', '\\"').replace('%', '%%')
+template = Path("scripts/heynora-web.service.in").read_text()
+unit = Path.home() / ".config/systemd/user/heynora-web.service"
+unit.write_text(template.replace("@PROJECT_DIR@", root))
+PY
+systemctl --user daemon-reload
+systemctl --user enable --now heynora-web.service
+systemctl --user is-enabled heynora-web.service
+./scripts/status.sh
+```
+
+**Good result** — The unit says `enabled` and the web app says `running`. A user unit starts when your user manager starts, normally at sign-in after reboot. Starting before sign-in requires a user manager that survives logout. The machine owner controls that policy. With the unit installed, manage it using `systemctl --user restart heynora-web.service`, `systemctl --user stop heynora-web.service` or `systemctl --user start heynora-web.service`.
+
+To remove this optional setup, run the following as its owner.
+
+```bash
+systemctl --user disable --now heynora-web.service
+rm -f "$HOME/.config/systemd/user/heynora-web.service"
+systemctl --user daemon-reload
+```
+
+**Good result** — The user manager no longer starts Hey Nora automatically.
+
+## What each error means
+
+| What you see | What to do |
+| --- | --- |
+| Missing program, old Node, or download failed | Check the hardware and downloads list, internet access and free disk space. Rerun install, then start. |
+| Start failed, port occupied, or another instance is running | Read the web log. Use the original instance or stop your own copy where you started it. |
+| Ollama or Vui unavailable | Run `./scripts/status.sh`. Restore the existing engine through its owner. On a fresh PC, run the installer then start. |
+| Voice connection closed, server slow, empty reply, or reply failed | Check Vui and Ollama, allow time for the first download, then tap the mic or resend the message. |
+| Nora is already talking in another tab | Close the tab or device using the voice session. Tap the mic or send the message again. |
+| Maeve unavailable or sample unavailable | Check that Vui has finished loading its Maeve preset. In the Vui settings select Maeve, then retry. |
+| Mic blocked, missing, or insecure page | Allow the mic in browser site settings, select a working input, or type instead. Use localhost on the PC or trusted HTTPS on the phone. |
+| No sound or poor recognition | Check the input and output devices, browser mute, and volume. Try headphones and one clear sentence. |
+| Could not load Nora or a character | Enable graphics acceleration, reload, and check the default model file. Custom models must be self-contained VRM 1.0 files. |
+| Could not load or change models | Check Vui is reachable. Check model files, available GPU memory and any first-time download. A failed change restores the previous selection. |
+| Could not erase memories | Check Vui is reachable and try **Forget everything** again. |
+| Browser warns about the certificate | Trust the public certificate on that device. Confirm that the address matches its certificate and that it is still valid. |
+| Web service cannot start after a move | Render the template again from the new project folder and reload the user manager. |
+
+## Credits and licences
+
+Hey Nora’s app code is MIT. The title mark and the Nora character credit belong to Faysal Aziz. [App licence](LICENSE)
+
+Nora was made in VRoid Studio. The embedded VRM licence permits personal non-commercial use, redistribution and alterations, and requires credit to Faysal Aziz. The other conditions travel with the avatar in its VRM metadata. Check the licence of any character you add. [VRM 1.0 licence](https://vrm.dev/licenses/1.0/)
+
+Vui code and Vui Nano weights are Apache-2.0. Maeve is the Vui Irish voice preset. Qwen codec and encoder components are subject to their Hugging Face model terms. [Vui](https://github.com/fluxions-ai/vui) · [Vui Nano](https://huggingface.co/fluxions/vui) · [Qwen3-TTS tokenizer](https://huggingface.co/Qwen/Qwen3-TTS-Tokenizer-12Hz) · [Qwen3-TTS speaker encoder](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base)
+
+Ollama runs Qwen locally. Its code and the downloaded language model have their own licences. [Ollama](https://github.com/ollama/ollama) · [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B)
+
+Three.js and three-vrm are MIT. Inter and Cormorant Garamond are bundled locally under the SIL Open Font License. [Three.js](https://github.com/mrdoob/three.js) · [three-vrm](https://github.com/pixiv/three-vrm) · [Inter](https://github.com/rsms/inter) · [Cormorant](https://github.com/CatharsisFonts/Cormorant)

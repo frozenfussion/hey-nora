@@ -1,0 +1,21 @@
+{
+  "name": "hey-nora",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" },
+  "scripts": { "build": "tsc --noEmit && vite build", "start": "node heynora-web.mjs" },
+  "dependencies": {
+    "@fontsource/cormorant-garamond": "5.2.5",
+    "@fontsource/inter": "5.2.5",
+    "@pixiv/three-vrm": "3.4.2",
+    "three": "0.177.0",
+    "ws": "8.18.3"
+  },
+  "devDependencies": {
+    "@types/three": "0.177.0",
+    "playwright-core": "1.55.1",
+    "typescript": "5.8.3",
+    "vite": "5.4.21"
+  }
+}

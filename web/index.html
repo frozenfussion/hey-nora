@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#0A0A0A" />
+    <title>Hey Nora</title>
+    <link rel="icon" href="/assets/logo-mark.svg" type="image/svg+xml" />
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="brand">
+          <img src="/assets/logo-mark.svg" alt="Faysal Aziz logo" />
+          <div>
+            <h1>Hey Nora</h1>
+            <div class="byline">BY FAYSAL AZIZ</div>
+          </div>
+          <span class="offline pill"><i></i>Offline · running on your GPU</span>
+        </div>
+        <button id="settings-open" aria-label="Settings" aria-haspopup="dialog">
+          <svg
+            class="desktop"
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="m10 2-.7 2.5-2 .9-2.4-.7L2.5 8.3l1.8 1.9-.2 2.6-1.7 1.8 2.1 3.8 2.4-.5 2.2 1.2.7 2.5h4.4l.8-2.5 2-1.1 2.5.6 2.1-3.8-1.8-1.9v-2.5l1.8-2-2.2-3.8-2.5.7-1.9-.9L14.3 2Z"
+            />
+          </svg>
+          <span class="desktop">Settings</span
+          ><svg
+            class="phone"
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+          >
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </header>
+      <main>
+        <section class="stage" aria-label="Nora on stage">
+          <div class="spot"></div>
+          <div class="shadow"></div>
+          <div id="view" role="img" aria-label="Animated 3D companion">
+            <span id="loading">Loading Nora…</span>
+          </div>
+          <span id="status" class="pill" role="status"><i></i><span>Ready</span></span>
+          <div class="model-info">3D model · lip sync on<br />Voice: Maeve (Irish)</div>
+          <div class="subtitle" aria-live="polite">
+            <strong id="speaker">Nora:</strong>
+            <span id="caption">I’m all ears whenever you’re ready.</span>
+          </div>
+        </section>
+        <aside id="chat">
+          <div class="chat-head">
+            <h2>Conversation</h2>
+            <button id="clear">Clear</button>
+          </div>
+          <div id="messages" role="log" aria-label="Conversation"></div>
+          <form id="composer">
+            <input
+              id="typeBox"
+              autocomplete="off"
+              placeholder="Or type instead…"
+              aria-label="Type a message to Nora"
+            /><button class="gold" type="submit">Send</button>
+          </form>
+        </aside>
+      </main>
+      <div class="controls">
+        <button id="stop" aria-label="Stop Nora talking">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
+            <rect x="6" y="6" width="12" height="12" rx="2" /></svg
+          >Stop
+        </button>
+        <button id="mic" aria-label="Start talking" aria-pressed="false">
+          <svg
+            width="34"
+            height="34"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.2"
+            stroke-linecap="round"
+          >
+            <rect x="9" y="3" width="6" height="12" rx="3" />
+            <path d="M19 11a7 7 0 0 1-14 0M12 18v3" />
+          </svg>
+        </button>
+        <div id="hint" role="status">Tap to talk. You can interrupt Nora any time.</div>
+        <div class="phone wifi">Same Wi-Fi as your PC · nothing goes online</div>
+      </div>
+      <footer>
+        Runs 100% on your PC · Voice: Vui (Maeve) · Brain: <span id="footer-model">Qwen 3.5 4B</span> ·
+        Open source on GitHub: <a href="https://github.com/frozenfussion/hey-nora">hey-nora</a> · A
+        Faysal Aziz project
+      </footer>
+    </div>
+    <button id="chat-toggle" class="phone" aria-controls="chat" aria-expanded="false">
+      Conversation · Or type instead…
+    </button>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <div class="dialog-head">
+        <h2 id="settings-title">Settings</h2>
+        <button id="done">Done</button>
+      </div>
+      <p id="settings-error" role="status" hidden></p>
+      <section>
+        <h3>Character</h3>
+        <div class="cards">
+          <button id="default-char" class="card selected">
+            <img src="/assets/nora-portrait.png" alt="Nora's face" /><b>Nora</b><small>In use</small>
+          </button>
+          <button id="custom-char" class="card">
+            <span class="plus">+</span><b>Add your own character</b
+            ><small>Drop in a VRoid model (.vrm)</small>
+          </button>
+          <input type="file" accept=".vrm" id="vrm-file" hidden />
+        </div>
+      </section>
+      <section>
+        <h3>Voice</h3>
+        <div class="voice-box">
+          <div><b>Maeve</b><small>Female · Irish accent</small></div>
+          <button id="sample">Play sample</button>
+        </div>
+        <label class="spread" for="speed">Talking speed <output id="speed-label">Normal</output></label
+        ><input id="speed" type="range" min="1" max="5" step="1" value="3" />
+      </section>
+      <section>
+        <h3>Personality</h3>
+        <div id="personas"></div>
+        <small id="persona-note"></small>
+      </section>
+      <section>
+        <h3>Brain</h3>
+        <label for="brain">AI model</label
+        ><select id="brain" disabled>
+          <option>Loading models…</option>
+        </select>
+        <label for="ears" hidden>Speech recognition runs on</label
+        ><select id="ears" hidden></select>
+      </section>
+      <section>
+        <h3>Memory</h3>
+        <p>Nora can remember details from your chats on this PC. Forget everything clears those saved memories.</p>
+        <button id="forget">Forget everything</button>
+      </section>
+    </dialog>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
