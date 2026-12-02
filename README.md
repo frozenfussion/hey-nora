@@ -140,7 +140,9 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
 ## Hardware and downloads
 
-Use x86-64 Ubuntu, an NVIDIA RTX 30-series or newer GPU with at least 8 GB of VRAM, a working NVIDIA driver, a microphone, speakers or headphones, and a browser with WebGL 2 and Web Audio. The reference PC has an RTX 3090. Close other GPU workloads if memory runs low. Leave room for several gigabytes of weights, Python wheels and the voice runtime. More space is needed during installation.
+We recommend an NVIDIA RTX 30-series or newer graphics card with **12 GB of VRAM or more**. On the reference RTX 3090, the voice engine used about 6.3 GB and the language model used about 4.2 GB, for about 10.5 GB of VRAM in total. The PC also had about 8 GB of free system RAM. Cards with less than 12 GB of VRAM are untested.
+
+Use x86-64 Ubuntu, a working NVIDIA driver, a microphone, speakers or headphones, and a browser with WebGL 2 and Web Audio. Close other GPU workloads if memory runs low. Leave room for several gigabytes of weights, Python wheels and the voice runtime. More space is needed during installation.
 
 The scripts use Bash, Python 3, curl, git, tar, zstd, flock, Node 18.19.1 or newer, and npm. The fresh voice install uses uv to obtain Python 3.12 and the packages in Vui’s lockfile. The optional phone connection uses OpenSSL. A fresh start downloads Qwen through Ollama and voice and recognition weights as needed. Once downloaded, the page, fonts, character, speech and language model all run locally. A newly selected recognition model may need its own first download.
 
