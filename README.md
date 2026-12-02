@@ -140,7 +140,7 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
 ## Hardware and downloads
 
-We recommend an NVIDIA RTX 30-series or newer graphics card with **12 GB of VRAM or more**. On the reference RTX 3090, the voice engine used about 6.3 GB and the language model used about 4.2 GB, for about 10.5 GB of VRAM in total. The PC also had about 8 GB of free system RAM. Cards with less than 12 GB of VRAM are untested.
+We recommend an NVIDIA RTX 30-series or newer graphics card with **12 GB of VRAM or more**. On the reference RTX 3090, the voice engine used about 6.3 GB and the language model used about 4.2 GB, for about 10.5 GB of VRAM in total. Hey Nora also used about 8 GB of system RAM, so keep that much free. Cards with less than 12 GB of VRAM are untested.
 
 Use x86-64 Ubuntu, a working NVIDIA driver, a microphone, speakers or headphones, and a browser with WebGL 2 and Web Audio. Close other GPU workloads if memory runs low. Leave room for several gigabytes of weights, Python wheels and the voice runtime. More space is needed during installation.
 
