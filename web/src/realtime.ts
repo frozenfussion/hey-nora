@@ -20,6 +20,10 @@ export class Realtime {
     private disconnected: (message: string) => void,
   ) {}
 
+  get connected() {
+    return this.ready;
+  }
+
   connect() {
     if (this.ready) return Promise.resolve();
     if (this.opening) return this.opening;
@@ -35,6 +39,7 @@ export class Realtime {
         ws.close();
       }, 45000);
       ws.onmessage = async ({ data }) => {
+        if (this.recycling) return;
         const e: RealtimeEvent = JSON.parse(data);
         if (e.type === 'session.created') {
           try {
@@ -89,7 +94,7 @@ export class Realtime {
     if (this.ready && this.ws?.readyState === WebSocket.OPEN)
       this.ws.send(JSON.stringify({ type, ...fields }));
   }
-  async releaseForRetry() {
+  async release() {
     const ws = this.ws;
     if (!ws) return;
     this.recycling = true;

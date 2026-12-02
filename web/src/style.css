@@ -154,6 +154,10 @@ aside {
   overflow: hidden;
 }
 .stage {
+  --caption-lines: 3;
+  --caption-padding: 12px;
+  --caption-height: calc(var(--caption-lines) * 24px);
+  --caption-slot: calc(var(--caption-height) + 2 * var(--caption-padding) + 2px);
   position: relative;
   display: flex;
   flex-direction: column;
@@ -180,7 +184,7 @@ aside {
 .shadow {
   width: min(300px, 43%);
   height: 4.5%;
-  bottom: calc(24px + 64px);
+  bottom: calc(24px + var(--caption-slot));
   transform: translateX(-50%);
   background: #050505;
 }
@@ -231,19 +235,33 @@ aside {
   color: var(--muted);
   font-size: 12px;
 }
-.subtitle {
+.subtitle-slot {
   position: relative;
+  width: 100%;
+  max-width: 620px;
+  flex: 0 0 var(--caption-slot);
+  display: grid;
+  align-items: center;
+}
+.subtitle {
   background: var(--bg);
   border: 1px solid var(--edge);
   border-radius: 16px;
   text-align: center;
   font-size: 17px;
-  padding: 16px 20px;
-  width: 100%;
-  max-width: 620px;
-  max-height: 31%;
-  overflow: auto;
+  padding: var(--caption-padding) 20px;
+  line-height: 24px;
   overflow-wrap: anywhere;
+}
+.subtitle-lines {
+  max-height: var(--caption-height);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+}
+.subtitle-lines > div {
+  flex: none;
 }
 .subtitle strong {
   color: var(--gold);
@@ -519,6 +537,7 @@ small {
     flex-direction: column;
   }
   .stage {
+    --caption-lines: 4;
     flex: 1;
     justify-content: center;
     padding: 16px;
@@ -545,7 +564,7 @@ small {
   }
   .subtitle {
     font-size: 16px;
-    padding: 14px 16px;
+    padding-inline: 16px;
   }
   .controls {
     flex-direction: column;

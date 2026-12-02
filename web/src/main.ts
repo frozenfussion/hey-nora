@@ -13,7 +13,7 @@ const notes: Record<string, string> = {
 let persona = localStorage.getItem('nora-personality') || 'Friendly';
 if (!Object.hasOwn(notes, persona)) persona = 'Friendly';
 const instructions = () =>
-  `You are Nora, a friendly Irish companion. Always call yourself Nora. Children use this app. Keep every answer kind, age-appropriate and family-friendly. Reply in one or two short spoken sentences. Use plain speech without emojis, markdown or lists. Your personality is ${persona}. ${notes[persona]} Remember details when asked.`;
+  `You are Nora, a friendly Irish companion. Always call yourself Nora. Children use this app. Keep every answer kind, age-appropriate and family-friendly. Never guess the user's location, age or name. Use those details only if the user tells you. Reply in one or two short spoken sentences. Use plain speech without emojis, markdown or lists. Your personality is ${persona}. ${notes[persona]} Remember details when asked.`;
 
 let avatar: Avatar | undefined;
 let active = '',
@@ -21,17 +21,21 @@ let active = '',
   playing = false,
   busy = false;
 let cancelledBeforeCreated = 0;
-let responseHadOutput = false,
-  retried = false,
-  recovering = false,
+let transcript = '',
+  responseHadOutput = false,
+  usedSession = false,
+  waitForEngine = false,
   turnVersion = 0;
+// Keep the current conversation across Vui adapters, including when the panel is cleared.
+const history = new Map<string, { role: 'user' | 'assistant'; text: string }>();
 const restoredItems = new Set<string>();
 const messages = new Map<string, HTMLElement>();
 const settings = el<HTMLDialogElement>('settings');
 const hint = el('hint');
 const mic = el<HTMLButtonElement>('mic');
 const typeBox = el<HTMLInputElement>('typeBox');
-function caption(who: string, text: string) {
+function caption(who: string, text: string, responseId = '') {
+  el('caption').dataset.responseId = responseId;
   el('speaker').textContent = who + ':';
   el('caption').textContent = text;
 }
@@ -43,8 +47,8 @@ function bubble(id: string, role: string, text: string, append = false) {
     el('messages').append(node);
     messages.set(id, node);
   }
-  const joined = (append ? node.textContent || '' : '') + text;
-  node.textContent = role === 'assistant' ? joined.replace(/([.!?])(?=[A-Z])/g, '$1 ') : joined;
+  node.textContent = (append ? node.textContent || '' : '') + text;
+  if (role === 'assistant' && id !== 'welcome') node.dataset.responseId = id;
   el('messages').scrollTop = el('messages').scrollHeight;
   return node.textContent;
 }
@@ -71,7 +75,7 @@ function state() {
 }
 function cancel() {
   turnVersion++;
-  recovering = false;
+  if (active || pendingReply) waitForEngine = true;
   if (pendingReply) cancelledBeforeCreated++;
   active = '';
   pendingReply = false;
@@ -87,45 +91,46 @@ const audio = new VoiceAudio(
     state();
   },
 );
-async function retryEmptyTurn() {
-  // Vui can close a new response on a late turn_done from the preceding turn.
-  // Starting with a fresh adapter resets its counters. History items alone do
-  // not generate speech. Only the final response.create starts a reply.
-  const history = Array.from(messages).filter(([id, node]) => id !== 'welcome' && node.textContent);
-  const last = history.at(-1);
-  if (retried || !last || !last[1].classList.contains('user')) {
-    hint.textContent = 'Nora returned an empty reply. Please try again.';
-    return;
+async function connectWithHistory() {
+  if (realtime.connected) return;
+  await realtime.connect();
+  restoredItems.clear();
+  for (const [id, { role, text }] of history) {
+    restoredItems.add(id);
+    realtime.send('conversation.item.create', {
+      item: { id, type: 'message', role, content: [{ type: 'input_text', text }] },
+    });
   }
-  retried = true;
-  recovering = true;
-  const version = ++turnVersion;
-  hint.textContent = 'Reconnecting to finish Nora’s reply…';
-  try {
-    await realtime.releaseForRetry();
-    // Give the engine time to finish the turn whose output it lost.
-    for (let i = 0; i < 12; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 250));
-      if (version !== turnVersion) return;
-      if ((await api('/voice')).ready) break;
+}
+
+async function prepareTypedTurn(version: number) {
+  // Vui's TTS rewind can emit the previous turn's completion on a reused
+  // adapter. Reset the adapter BEFORE submitting the next typed request.
+  if (usedSession) {
+    if (waitForEngine) {
+      const deadline = Date.now() + 15000;
+      while (!(await api('/voice')).ready) {
+        if (version !== turnVersion) return;
+        if (Date.now() >= deadline) throw Error('Nora is still finishing the last reply. Try again shortly.');
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
     }
-    await realtime.connect();
     if (version !== turnVersion) return;
-    for (const [id, node] of history) {
-      restoredItems.add(id);
-      const role = node.classList.contains('user') ? 'user' : 'assistant';
-      realtime.send('conversation.item.create', {
-        item: { id, type: 'message', role, content: [{ type: 'input_text', text: node.textContent }] },
-      });
-    }
-    pendingReply = true;
-    realtime.send('response.create');
-    state();
-  } catch (e) {
-    if (version === turnVersion) hint.textContent = (e as Error).message;
-  } finally {
-    if (version === turnVersion) recovering = false;
+    await realtime.release();
+    usedSession = false;
+    waitForEngine = false;
+    cancelledBeforeCreated = 0;
   }
+  if (version === turnVersion) await connectWithHistory();
+}
+
+// Vui emits trimmed speech phrases, then a final transcript made by joining
+// them without separators. Restore spaces only at known phrase boundaries.
+function appendPhrase(previous: string, delta: string) {
+  const phrase = delta.trim();
+  if (!phrase) return previous;
+  if (!previous || /^[,.;:!?%)\]}’']/.test(phrase)) return previous + phrase;
+  return previous + ' ' + phrase;
 }
 
 const realtime = new Realtime(
@@ -134,10 +139,15 @@ const realtime = new Realtime(
     if (e.type === 'response.done') {
       if (!active || e.response?.id !== active) return;
       const empty = !responseHadOutput && e.response.status === 'completed';
+      if (e.response.status === 'completed' && transcript)
+        history.set(active, { role: 'assistant', text: transcript });
       active = '';
       pendingReply = false;
       state();
-      if (empty) void retryEmptyTurn();
+      if (empty) {
+        waitForEngine = true;
+        hint.textContent = 'Nora returned an empty reply. Please try again.';
+      }
       if (e.response?.status === 'failed')
         hint.textContent = 'Nora could not finish that reply. Please try again.';
       return;
@@ -147,14 +157,16 @@ const realtime = new Realtime(
     if (e.type.startsWith('response.audio') && (!active || e.response_id !== active)) return;
     switch (e.type) {
       case 'input_audio_buffer.speech_started':
-        retried = false;
         if (active || playing || pendingReply) cancel();
         caption('You', '…');
         break;
       case 'conversation.item.created': {
         if (e.item && restoredItems.delete(e.item.id)) break;
         const text = e.item?.content?.find((c) => c.type === 'input_text')?.text;
-        if (text && e.item?.role === 'user') bubble(e.item.id, 'user', text);
+        if (text && e.item?.role === 'user') {
+          bubble(e.item.id, 'user', text);
+          history.set(e.item.id, { role: 'user', text });
+        }
         break;
       }
       case 'conversation.item.input_audio_transcription.delta':
@@ -165,10 +177,15 @@ const realtime = new Realtime(
           e.transcript ?? e.delta ?? '',
           e.type.endsWith('.delta'),
         );
+        if (e.type.endsWith('.completed')) history.set(e.item_id!, { role: 'user', text });
         caption('You', text);
         break;
       }
+      case 'input_audio_buffer.committed':
+        pendingReply = true;
+        break;
       case 'conversation.item.deleted':
+        history.delete(e.item_id!);
         messages.get(e.item_id!)?.remove();
         messages.delete(e.item_id!);
         break;
@@ -177,8 +194,12 @@ const realtime = new Realtime(
           cancelledBeforeCreated--;
           return;
         }
+        if (!pendingReply || active || !e.response?.id) return;
+        usedSession = true;
+        transcript = '';
         responseHadOutput = false;
-        active = e.response!.id;
+        active = e.response.id;
+        caption('Nora', '…', active);
         pendingReply = false;
         state();
         break;
@@ -195,11 +216,11 @@ const realtime = new Realtime(
         const chunk = e.transcript ?? e.delta;
         if (!chunk) break;
         responseHadOutput = true;
-        const text = bubble(e.item_id!, 'assistant', chunk, e.type.endsWith('.delta'));
-        if (text) {
-          caption('Nora', text);
-          avatar?.expression(text);
-        }
+        if (e.type.endsWith('.delta')) transcript = appendPhrase(transcript, chunk);
+        else if (transcript.replace(/\s/g, '') !== chunk.replace(/\s/g, '')) transcript = chunk.trim();
+        bubble(active, 'assistant', transcript);
+        caption('Nora', transcript, active);
+        avatar?.expression(transcript);
         break;
       }
       case 'error':
@@ -211,6 +232,7 @@ const realtime = new Realtime(
     }
   },
   (message) => {
+    turnVersion++;
     audio.mute();
     audio.flush();
     active = '';
@@ -234,7 +256,7 @@ window.addEventListener('pagehide', () => {
 });
 
 async function action(run: () => Promise<void>) {
-  if (busy || recovering) return;
+  if (busy) return;
   busy = true;
   try {
     await run();
@@ -266,7 +288,7 @@ mic.onclick = () =>
     await audio.init();
     await audio.listen();
     try {
-      await realtime.connect();
+      await connectWithHistory();
     } catch (e) {
       audio.mute();
       throw e;
@@ -279,15 +301,17 @@ el('composer').onsubmit = (e) => {
   void action(async () => {
     const text = typeBox.value.trim();
     if (!text) return;
-    retried = false;
-    await audio.init();
-    await realtime.connect();
     if (active || playing || pendingReply) cancel();
+    const version = turnVersion;
+    await audio.init();
+    await prepareTypedTurn(version);
+    if (version !== turnVersion) return;
+    usedSession = true;
+    pendingReply = true;
     realtime.send('conversation.item.create', {
       item: { type: 'message', role: 'user', content: [{ type: 'input_text', text }] },
     });
     realtime.send('response.create');
-    pendingReply = true;
     typeBox.value = '';
     state();
   });

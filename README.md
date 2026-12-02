@@ -2,6 +2,10 @@
 
 Hey Nora is a talking 3D companion. Nora hears you through the mic on your computer or phone. Your PC makes her replies.
 
+**What it looks like**
+
+<img src="docs/images/13-app-ready.png" alt="Nora ready on the desktop" width="480">
+
 1. **Get the project.** Open a terminal in the Hey Nora folder. On a new PC, you can get there with these commands.
 
    ```bash
@@ -20,6 +24,8 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
    **Good result** — You see `Install complete`. If Ollama and Vui are running already, the installer uses them. On a fresh PC it puts private copies in `.runtime/`. It builds the page in `web/dist/`.
 
+   ![Install command and success message](docs/images/11-terminal-install.png)
+
 3. **Start.** On a fresh PC, keep the terminal open while the brain and voice download.
 
    ```bash
@@ -28,6 +34,8 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
    **Good result** — You see `Hey Nora is running at http://localhost:8088`. Open that address on the PC. Nora appears on the stage with a Ready badge.
 
+   ![Nora on stage with the Ready badge](docs/images/13-app-ready.png)
+
 4. **Try one question.**
 
    ```bash
@@ -35,6 +43,8 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
    ```
 
    **Good result** — The terminal says `Hey Nora is running`. In the page, tap the gold mic, allow microphone access and say “Hi Nora, what makes a rainbow?” Your words appear, then Nora speaks and her lips move. Start talking during her reply to cut in. **Stop** cuts off her voice. Tap the listening mic to mute it. You can also type and press Enter. On a phone, scroll just below the mic controls to open **Conversation · Or type instead…**.
+
+   ![Nora speaking with a subtitle and chat transcript](docs/images/14-app-talking.png)
 
    For a terminal voice test, close any active chat and run the following.
 
@@ -55,6 +65,8 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
    **Good result** — The first check says `running`, the second says `stopped`, then Nora starts again. Stop followed by start is a restart. The scripts manage the web app and any private engines they launched. Engines already running under their own services keep running.
 
+   ![Status showing Hey Nora running and both engines ready](docs/images/12-terminal-status.png)
+
 6. **Read the log.**
 
    ```bash
@@ -73,9 +85,17 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
    **Good result** — The selected chip turns gold. Your next answer uses that personality. Speed changes during playback. Model and recognition changes apply to the shared engine. This browser keeps its personality and speed settings.
 
+   ![Character and voice controls in Settings](docs/images/15-app-settings.png)
+
+   To try **Storyteller**, ask “Tell me a very short story about a brave little cat.”
+
+   ![Nora’s reply to the brave little cat story prompt](docs/images/16-app-storyteller.png)
+
    **Memory** — Nora can save details from your chats on this PC. **Forget everything** asks for confirmation and clears Vui’s saved memories. **Clear** empties the visible conversation. Closing the tab releases the voice session.
 
 8. **Add your own character.** Make a character in VRoid Studio. Export it as **VRM 1.0**. Open **Settings** and click **Add your own character**, or drop the file on that card. Click **Done**.
+
+   ![Add your own character card highlighted](docs/images/17-add-character.png)
 
    **Good result** — Your character appears on the same stage and moves with Nora’s voice. The file stays in the browser for this visit. Pick the **Nora** card to switch back. For a permanent default, keep a backup of `assets/nora.vrm`, replace it with your exported file of the same name, then run the commands below.
 
@@ -98,6 +118,8 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
    If Nora runs as a user service, its owner can restart it to load the same file. On the other device, open `https://<your-pc>:8445`, replacing `<your-pc>` with the name or home-network address printed during setup. Accept the certificate warning for your own PC, then allow the microphone. If the browser requires a trusted certificate, trust the public `web.pem` on that device.
 
    **Good result** — You see Nora and tapping the mic shows Listening. If the page will not open, allow incoming TCP port 8445 from your home network in the PC’s firewall. Keep router port forwarding off.
+
+   <img src="docs/images/18-phone-main.png" alt="Nora ready on a phone" width="220"> <img src="docs/images/19-phone-talking.png" alt="Nora speaking on a phone" width="220"> <img src="docs/images/20-phone-settings.png" alt="Phone Settings" width="220">
 
 10. **After a reboot.** Sign in, open the project folder and run the commands below.
 

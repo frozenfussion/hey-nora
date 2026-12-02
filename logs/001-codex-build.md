@@ -78,3 +78,30 @@ The browser requested page resources only from the app origin during the live sc
 | Memory description and confirmed Forget everything (revised by R2) | PASS | The desktop capture shows the local-memory explanation and erase button. The fixture verified both confirmation outcomes. |
 | Home-network Quick Guide (R3) | PASS | Step 9 documents setup and use. Verified trusted TLS by PC name and LAN address on the host. |
 | Screenshot limits for fix round 1 (R5) | PASS | 3,850 MB available before launch. One browser, one page, two 1280 × 800 captures. |
+
+## Task 04
+
+- Ran `./scripts/install.sh` in the project with a temporary npm cache. It installed 39 web packages, passed TypeScript checking and built the app with Vite in 1.63 seconds. It reported “Using the running Ollama”, “Using the running Vui” and “Install complete”. Image 11 shows an excerpt of that output. Image 12 shows the full output of `./scripts/status.sh`. Both terminal images are 1280 pixels wide.
+- Immediately before the headless launch, `free -m` reported **3,763 MB available**. Used device scale factor 1 and `taskset -c 0,1`. One Chromium page visited the running app on port 8088. It waited for the VRM, captured all eight app views and closed. Desktop captures are 1280 × 800 and phone captures are 390 × 844.
+- Typed “Hi Nora! What's your name?” and captured Nora speaking with her reply in the subtitle and conversation panel. Selected Storyteller and sent “Tell me a very short story about a brave little cat”. The capture observed the Storyteller session update and the real reply about a tabby bringing a lost ball back to his friends. The two prompts produced 1,566,720 bytes of streamed PCM audio in total. The phone talking image shows the story during playback.
+- Added the ten public PNGs to `docs/images/` and linked them from the matching QUICK GUIDE steps, with a small Ready preview near the top. Visually reviewed the images and checked all ten filenames, PNGs, dimensions and README references.
+- Cloned the local repository at commit `61d9f82` into `/tmp/hn-fresh`. In the clone’s `web/` directory, `npm ci` installed 39 packages and `npm run build` succeeded in 1.70 seconds. The Vite bundle-size advisory also appeared. The three files in `dist/assets/` matched their committed sources byte for byte.
+
+  | Built asset | Bytes |
+  | --- | ---: |
+  | `nora.vrm` | 18,810,608 |
+  | `logo-mark.svg` | 1,360 |
+  | `nora-portrait.png` | 191,283 |
+
+  The committed portrait now builds from `assets/`, resolving the public-checkout dependency recorded in Fix round 1. Removed the temporary clone and verified its path was absent. The final status check reported Hey Nora running, Ollama ready and Vui ready.
+
+## Fix round 2
+
+The earlier engine log contains two user turns for the single cat prompt and two generated stories, first Barnaby and then Mittens. The earlier browser trace recorded three completions for two typed prompts. The app had automatically submitted the cat prompt again after an empty completion while the first generation could still deliver speech. Vui labels outgoing speech chunks with the response active when they arrive.
+
+- **F1.** The stage reserves a constant space for the subtitle. The bubble shows up to three 24-pixel lines on desktop and four on phone. As the reply grows, the last line stays visible. The conversation keeps the full text. At 1280 × 800 the story wrapped to four lines and the bubble displayed the last three. At 390 × 844 it wrapped to eight and displayed the last four. The last word was fully within the bubble at both widths. The stage bounds, canvas bounds, camera position, aspect ratio and field of view matched the Ready measurements at each width. The desktop canvas measured 806 × 384 and the phone canvas 316 × 360.
+- **F2.** Removed automatic resubmission. Before a follow-up typed request, the app opens a fresh Vui connection after closing its previous one, restores conversation history, and sends one response request. Only a typed request or committed microphone input can open a reply in the UI. The subtitle and assistant message use the active response ID. Speech phrases get their word spacing at the chunk boundary. An unspaced final transcript from Vui preserves those spaces.
+- **F3.** All four personalities share the instruction to stay family-friendly and never guess the user's location, age or name. In the live greeting Nora introduced herself and asked how the user felt.
+- **Checks.** `cd web && npm run build` passed TypeScript and Vite. Vite reported its existing bundle-size advisory. A Node event fixture checked all four instruction sets, reused item IDs, stale audio and transcripts, cancellation, microphone response ownership, an empty completion with no resend, and “Ho hum! in” after the final transcript arrived. All assertions passed.
+- **Live capture.** Immediately before launch, `free -m` showed **3,577 MB available**. One Chromium browser ran on CPUs 0 and 1 at device scale factor 1. The Storyteller settings update was acknowledged before the cat prompt, with the response count still at one. The two original prompts produced two response requests, two distinct response IDs, two completions and 971,520 bytes of PCM. The engine log showed one greeting and one story about Pip moving a rock to free his friend. Each full conversation bubble matched the transcript chunks for its own ID after accounting for spaces.
+- **Pictures.** Visually checked the desktop greeting, desktop story and phone story. Both talking pictures show the talking status with a readable subtitle. The desktop story shows the ending in the subtitle and the whole story in the panel. Replaced only images 14, 16 and 19. The other seven tutorial PNGs retained their original SHA-256 checksums. The browser closed, and `./scripts/status.sh` reported Hey Nora running, Ollama ready and Vui ready.
