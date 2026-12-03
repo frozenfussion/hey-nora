@@ -1,0 +1,17 @@
+diff --git a/src/vui/serving/stream/realtime/outbound.py b/src/vui/serving/stream/realtime/outbound.py
+index e0fe3c0..d0114ee 100644
+--- a/src/vui/serving/stream/realtime/outbound.py
++++ b/src/vui/serving/stream/realtime/outbound.py
+@@ -28,7 +28,11 @@ async def handle_internal_event(adapter: RealtimeAdapter, msg: dict):
+     elif t == "generating":
+         await _on_generating(adapter, msg)
+     elif t == "turn_done":
+-        await adapter.end_response(status="completed")
++        # A turn_done left over from an earlier, interrupted turn can arrive
++        # just after a new response opens. Ending the response then drops all
++        # of the new reply's audio. Only end a response that has really begun.
++        if adapter.audio_started or adapter.transcript_buffer:
++            await adapter.end_response(status="completed")
+     elif t == "rollback_user":
+         await _on_rollback_user(adapter)
+ 

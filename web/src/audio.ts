@@ -110,6 +110,21 @@ export class VoiceAudio {
     this.command?.({ flush: true });
   }
 
+  /** Audio engine state for diagnostics: running, suspended or closed. */
+  get engineState() {
+    return this.ctx?.state ?? 'none';
+  }
+
+  /** Loudness (RMS, 0..1) of what Nora is playing right now. */
+  outputLevel() {
+    if (!this.analyser) return 0;
+    const buf = new Float32Array(this.analyser.fftSize);
+    this.analyser.getFloatTimeDomainData(buf);
+    let sum = 0;
+    for (const v of buf) sum += v * v;
+    return Math.sqrt(sum / buf.length);
+  }
+
   mouth() {
     if (!this.analyser) return [0, 0, 0, 0, 0];
     this.analyser.getByteTimeDomainData(this.wave);

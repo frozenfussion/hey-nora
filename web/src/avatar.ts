@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { Motion, type Mode } from './motion';
+import { StageView } from './view';
 
 export class Avatar {
   private renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
@@ -10,22 +12,28 @@ export class Avatar {
   private height = 1.6;
   private bottom = 0;
   private generation = 0;
-  private mood = 'relaxed';
+  private head = new THREE.Vector3(0, 1.45, 0);
+  private centerX = 0;
+  private motion?: Motion;
+  private mode: Mode = 'ready';
+  private view: StageView;
+  private zoom = 1;
   private then = performance.now();
-  private blinkAt = 2 + Math.random() * 3;
 
   constructor(
     private host: HTMLElement,
     private mouth: () => number[],
   ) {
+    this.view = new StageView(host);
+    this.zoom = this.view.zoom;
     this.host.append(this.renderer.domElement);
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene.add(new THREE.HemisphereLight(0xfff5e1, 0x95847c, 1.75));
     const softbox = new THREE.DirectionalLight(0xfff1df, 2.1);
     softbox.position.set(2, 3, 4);
     this.scene.add(softbox, this.camera);
-    new ResizeObserver(() => this.frameCamera()).observe(host);
-    this.frameCamera();
+    new ResizeObserver(() => this.resize()).observe(host);
+    this.resize();
     this.renderer.setAnimationLoop(this.frame);
   }
 
@@ -51,81 +59,76 @@ export class Avatar {
       VRMUtils.deepDispose(this.vrm.scene);
     }
     this.vrm = vrm;
-    this.poseArms(vrm, 0);
-    vrm.humanoid.getNormalizedBoneNode('leftLowerArm')?.rotation.set(0, -0.22, -0.06);
-    vrm.humanoid.getNormalizedBoneNode('rightLowerArm')?.rotation.set(0, 0.22, 0.06);
+    this.scene.add(vrm.scene);
     vrm.update(0);
     vrm.scene.updateMatrixWorld(true);
     const bounds = new THREE.Box3().setFromObject(vrm.scene, true);
     this.height = bounds.max.y - bounds.min.y;
     this.bottom = bounds.min.y;
-    if (vrm.lookAt) vrm.lookAt.target = this.camera;
-    this.scene.add(vrm.scene);
+    this.camera.near = this.height * 0.005;
+    this.camera.far = this.height * 100;
+    this.camera.updateProjectionMatrix();
+    this.centerX = (bounds.max.x + bounds.min.x) / 2;
+    this.head.set(this.centerX, this.bottom + 0.9 * this.height, 0);
+    vrm.humanoid.getRawBoneNode('head')?.getWorldPosition(this.head);
+    this.motion = new Motion(vrm, this.height);
+    this.motion.setMode(this.mode);
     this.frameCamera();
     vrm.springBoneManager?.reset();
     this.host.dataset.model = 'ready';
     return true;
   }
 
-  expression(text: string) {
-    this.mood = /wow|surpris|amazing|goodness|really\?/i.test(text)
-      ? 'surprised'
-      : /lovely|hello|hiya|great|glad|good|happy|love|wonderful|!/i.test(text)
-        ? 'happy'
-        : 'relaxed';
+  setMode(mode: Mode) {
+    this.mode = mode;
+    this.motion?.setMode(mode);
   }
 
-  private poseArms(vrm: VRM, breath: number) {
-    const forward = -0.07 - 0.012 * breath;
-    const drop = 1.39 + 0.01 * breath;
-    vrm.humanoid.getNormalizedBoneNode('leftUpperArm')?.rotation.set(forward, 0, -drop);
-    vrm.humanoid.getNormalizedBoneNode('rightUpperArm')?.rotation.set(forward, 0, drop);
+  phrase(text: string) {
+    this.motion?.phrase(text);
   }
 
-  private frameCamera() {
+  private resize() {
     const { clientWidth: w, clientHeight: h } = this.host;
     if (!w || !h) return;
     this.renderer.setSize(w, h, false);
-    const mobile = matchMedia('(max-width:720px)').matches;
-    const target = this.bottom + this.height * (mobile ? 0.765 : 0.5);
-    const distance =
-      (this.height * (mobile ? 0.49 : 1.03)) / (2 * Math.tan(THREE.MathUtils.degToRad(11)));
     this.camera.aspect = w / h;
-    this.camera.position.set(0, target, distance);
-    this.camera.lookAt(0, target, 0);
     this.camera.updateProjectionMatrix();
+    this.frameCamera();
+  }
+
+  private frameCamera() {
+    const h = this.height;
+    const z = this.zoom;
+    const upper = Math.min(1, z);
+    const close = Math.max(0, z - 1);
+    // Vertical spans are relative to the character. Keep the crown visible and
+    // allow shoulder room on narrow stages, including custom head proportions.
+    const crown = this.bottom + h;
+    const headSize = THREE.MathUtils.clamp(crown - this.head.y, 0.09 * h, 0.25 * h);
+    const faceSpan = Math.max(2.05 * headSize, 0.29 * h);
+    const lerp = THREE.MathUtils.lerp;
+    const span = lerp(lerp(1.09 * h, 0.57 * h, upper), faceSpan, close);
+    const width = lerp(lerp(0.52 * h, 0.45 * h, upper), 0.22 * h, close);
+    const targetY = lerp(lerp(this.bottom + h / 2, crown - 0.245 * h, upper),
+      this.head.y + headSize * 0.12, close);
+    const targetX = lerp(this.centerX, this.head.x, upper);
+    const distance = Math.max(span, width / this.camera.aspect) /
+      (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)));
+    this.camera.position.set(targetX, targetY, this.head.z + distance);
+    this.camera.lookAt(targetX, targetY, this.head.z);
   }
 
   private frame = (now: number) => {
-    const dt = Math.min(0.05, (now - this.then) / 1000);
+    const dt = Math.min(0.12, (now - this.then) / 1000);
     this.then = now;
-    const t = now / 1000;
-    if (this.vrm) {
-      const { humanoid, expressionManager: face } = this.vrm;
-      const values = this.mouth();
-      const amplitude = values.reduce((a, b) => a + b, 0);
-      ['aa', 'ih', 'ou', 'ee', 'oh'].forEach((v, i) => face?.setValue(v, values[i]));
-      if (t > this.blinkAt + 0.18) this.blinkAt = t + 2.4 + Math.random() * 3.8;
-      face?.setValue('blink', Math.max(0, 1 - Math.abs(t - this.blinkAt - 0.09) / 0.09));
-      for (const mood of ['relaxed', 'happy', 'surprised']) {
-        const target = mood === this.mood ? 0.14 + 0.36 * amplitude : 0;
-        face?.setValue(mood, THREE.MathUtils.damp(face.getValue(mood) ?? 0, target, 5, dt));
-      }
-      const head = humanoid.getNormalizedBoneNode('head');
-      if (head)
-        head.rotation.set(
-          0.025 * Math.sin(t * 1.1) + 0.055 * amplitude * Math.sin(t * 5),
-          0.048 * Math.sin(t * 0.82),
-          0.027 * Math.sin(t * 0.65),
-        );
-      const spine = humanoid.getNormalizedBoneNode('spine');
-      const breath = Math.sin(t * 1.6);
-      if (spine)
-        spine.rotation.set(0.015 * breath, 0.016 * Math.sin(t * 0.73), 0.012 * Math.sin(t));
-      this.vrm.scene.position.y = 0.0025 * breath;
-      this.poseArms(this.vrm, breath);
-      this.vrm.update(dt);
+    if (this.zoom !== this.view.zoom) {
+      this.zoom = THREE.MathUtils.damp(this.zoom, this.view.zoom, 8, dt);
+      if (Math.abs(this.zoom - this.view.zoom) < 0.001) this.zoom = this.view.zoom;
+      this.frameCamera();
     }
+    this.motion?.update(dt, this.mouth());
+    this.vrm?.update(dt);
     this.renderer.render(this.scene, this.camera);
   };
 }

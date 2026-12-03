@@ -30,6 +30,14 @@ else
     git clone https://github.com/fluxions-ai/vui.git "$runtime/vui"
     git -C "$runtime/vui" checkout --detach 9dbd98db155e4c2f4116f7cd2898e82314b610c5
   fi
+  # Small fixes for two Vui bugs that made Nora go deaf or silent. See patches/README.md.
+  for patch in "$root"/patches/*.patch; do
+    if git -C "$runtime/vui" apply --reverse --check "$patch" 2>/dev/null; then
+      continue
+    fi
+    git -C "$runtime/vui" apply "$patch"
+    echo "Applied $(basename "$patch")"
+  done
   if ! command -v uv >/dev/null; then
     if [[ ! -x "$runtime/tools/uv" ]]; then
       curl -fsSL --retry 3 -o "$runtime/uv-install.sh" https://astral.sh/uv/install.sh

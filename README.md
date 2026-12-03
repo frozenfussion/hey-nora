@@ -6,6 +6,12 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 
 <img src="docs/images/13-app-ready.png" alt="Nora ready on the desktop" width="480">
 
+**Watch her talk** (1 minute, with sound). Click the picture to open the video.
+
+[<img src="docs/demo/hey-nora-demo-poster.jpg" alt="Demo video of talking with Nora" width="480">](docs/demo/hey-nora-demo.mp4)
+
+**Please note:** this is a fun weekend project, not a finished product. It works, but there is plenty left to improve. See [What we had to fix](#what-we-had-to-fix) and [Still to do](#still-to-do). Feel free to change it and make it better.
+
 1. **Get the project.** Open a terminal in the Hey Nora folder. On a new PC, you can get there with these commands.
 
    ```bash
@@ -42,7 +48,7 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
    curl -fsS http://localhost:8088/health
    ```
 
-   **Good result** — The terminal says `Hey Nora is running`. In the page, tap the gold mic, allow microphone access and say “Hi Nora, what makes a rainbow?” Your words appear, then Nora speaks and her lips move. Start talking during her reply to cut in. **Stop** cuts off her voice. Tap the listening mic to mute it. You can also type and press Enter. On a phone, scroll just below the mic controls to open **Conversation · Or type instead…**.
+   **Good result** — The terminal says `Hey Nora is running`. In the page, tap the gold mic, allow microphone access and say “Hi Nora, what makes a rainbow?” Your words appear, then Nora speaks and her lips move. Start talking during her reply to cut in. **Stop** cuts off her voice and turns the mic off. Tap the mic to talk again. Use **Full body**, **Upper body** or **Face** under Nora, or the mouse wheel, to zoom. Tap the listening mic to mute it. You can also type and press Enter. On a phone, scroll just below the mic controls to open **Conversation · Or type instead…**.
 
    ![Nora speaking with a subtitle and chat transcript](docs/images/14-app-talking.png)
 
@@ -216,6 +222,35 @@ systemctl --user daemon-reload
 | Could not erase memories | Check Vui is reachable and try **Forget everything** again. |
 | Browser warns about the certificate | Trust the public certificate on that device. Confirm that the address matches its certificate and that it is still valid. |
 | Web service cannot start after a move | Render the template again from the new project folder and reload the user manager. |
+
+## What we had to fix
+
+Getting a talking character to feel smooth took more fixes than expected. These are the ones that mattered.
+
+- **She cut herself off mid-sentence.** Vui stops a reply when it hears any sound, and it was hearing room noise and Nora's own voice from the speakers. While Nora thinks or talks, the page now sends Vui silence and listens for you itself. It learns how loud her echo is at the start of each reply. Only a clearly louder voice stops her.
+- **She went deaf after a pause.** If you paused mid-sentence and carried on, Vui's listening loop crashed until Vui was restarted. Fixed by `patches/vui-realtime-continuation.patch`.
+- **She answered, but no sound came.** After you talked over her, Vui wrote the next replies but closed each one before sending any audio. Fixed by `patches/vui-realtime-stale-turn-done.patch`.
+- **The page threw answers away.** The page counted replies and waited for Vui to confirm your words first. Vui often starts answering before that, so real answers were dropped. The page now plays the newest reply.
+- **She answered half a question.** Vui decided you had finished after 0.3 seconds of silence. The web server now sets that to 0.8 seconds before every conversation.
+- **Stop did not really stop.** It left the mic on, so background noise started new replies. Stop now cuts her voice and turns the mic off.
+- **She called herself Vui.** Her core rules (in `web/src/main.ts`, `CONSTITUTION`) now apply to every personality: she is Nora, created by Faysal Aziz, family-friendly, and never guesses your name, age or location.
+- **She stood like a statue.** She now gestures while talking, shifts her weight when idle, and you can zoom to her face.
+- **Automated tests passed while real use failed.** Tests with recorded or computer-made voices missed most of the bugs above. The page now writes a diagnostics log to `logs/page-diagnostics.log` (events only, no audio), which is how the real causes were found.
+
+The `install.sh` script applies both Vui patches to its own Vui copy. If you run your own Vui, apply the files in `patches/` yourself. [About the patches](patches/README.md)
+
+## Still to do
+
+- **Loud speakers can still confuse talk-over.** Headphones work best. With speakers close to the mic, she may stop herself or be hard to interrupt.
+- **Speech recognition makes mistakes.** It can mishear short phrases, repeat words in the transcript, or hear a quiet "thank you" in background noise and answer it.
+- **One conversation at a time.** A second tab or device sees "Nora is already talking in another tab".
+- **The phone layout is only tested in a phone-sized browser window**, not on a real phone.
+- **Small cards are untested.** See the hardware section.
+- **Linux only.** There is no Windows or macOS installer.
+- **The gestures are simple.** They follow her voice. She does not act out what she says.
+- **Old code needs a tidy-up.** `web/src/main.ts` still carries some reply-tracking code that is no longer needed.
+
+Found a fix? Pull requests are welcome.
 
 ## Credits and licences
 

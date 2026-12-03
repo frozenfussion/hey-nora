@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { appendFile } from 'node:fs';
 import { setDefaultResultOrder } from 'node:dns';
 import http from 'node:http';
 import https from 'node:https';
@@ -47,6 +48,16 @@ async function handle(req, res) {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     const route = req.method + ' ' + path;
     if (route === 'GET /health') return reply(res, 200, 'Hey Nora is running');
+    if (route === 'POST /diag') {
+      // Page diagnostics (no audio, no personal data): appended to a local log file.
+      let body = '';
+      for await (const part of req) {
+        body += part;
+        if (body.length > 200000) break;
+      }
+      appendFile(new URL('../logs/page-diagnostics.log', import.meta.url), body + '\n', () => {});
+      return reply(res, 204, '');
+    }
     if (route === 'GET /voice') {
       // Older adapters advertise cache filenames while the Maeve preset is already loaded.
       const state = await fetch('http://localhost:8080/state', {
@@ -109,7 +120,22 @@ async function handle(req, res) {
   }
 }
 
+// Turn-taking settings for Vui, sent before every conversation (Vui forgets
+// them when it restarts). Its defaults decide you have finished after 0.3 s of
+// silence, so a normal pause mid-sentence made Nora answer half a question.
+const VUI_TURN_SETTINGS = { vad_stop_secs: 0.8, trailing_off_delay: 0.6 };
+function tuneVui() {
+  return fetch('http://localhost:8080/test/settings', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(VUI_TURN_SETTINGS),
+    signal: AbortSignal.timeout(3000),
+  }).catch(() => {});
+}
+tuneVui();
+
 function upgrade(req, socket, head) {
+  if (req.url === '/v1/realtime') tuneVui();
   if (req.url !== '/v1/realtime' || !sameOrigin(req))
     return socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
   const upstreamWs = new WebSocket('ws://localhost:8080/v1/realtime', {

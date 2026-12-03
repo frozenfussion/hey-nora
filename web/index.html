@@ -51,11 +51,18 @@
         <section class="stage" aria-label="Nora on stage">
           <div class="spot"></div>
           <div class="shadow"></div>
+          <div class="stage-head">
+            <span id="status" class="pill" role="status"><i></i><span>Ready</span></span>
+            <div class="model-info">3D model · lip sync on<br />Voice: Maeve (Irish)</div>
+          </div>
           <div id="view" role="img" aria-label="Animated 3D companion">
             <span id="loading">Loading Nora…</span>
           </div>
-          <span id="status" class="pill" role="status"><i></i><span>Ready</span></span>
-          <div class="model-info">3D model · lip sync on<br />Voice: Maeve (Irish)</div>
+          <div class="views" role="group" aria-label="Camera view">
+            <button type="button">Full body</button>
+            <button type="button" aria-pressed="true">Upper body</button>
+            <button type="button">Face</button>
+          </div>
           <div class="subtitle-slot">
             <div class="subtitle" aria-live="polite">
               <div class="subtitle-lines">
@@ -81,7 +88,7 @@
         </aside>
       </main>
       <div class="controls">
-        <button id="stop" aria-label="Stop Nora talking">
+        <button id="stop" aria-label="Stop Nora and turn off the microphone">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
             <rect x="6" y="6" width="12" height="12" rx="2" /></svg
           >Stop

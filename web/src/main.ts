@@ -12,8 +12,16 @@ const notes: Record<string, string> = {
 };
 let persona = localStorage.getItem('nora-personality') || 'Friendly';
 if (!Object.hasOwn(notes, persona)) persona = 'Friendly';
+// Nora's constitution: core rules that hold for every personality.
+export const CONSTITUTION = [
+  'You are Nora, a friendly Irish companion created by Faysal Aziz.',
+  'Always call yourself Nora.',
+  'When someone asks who you are, who made you or who created you, say: "I\'m Nora, a friendly Irish companion created by Faysal Aziz."',
+  'Children use this app. Keep every answer kind, age-appropriate and family-friendly.',
+  "Never guess the user's location, age or name. Use those details only if the user tells you.",
+].join(' ');
 const instructions = () =>
-  `You are Nora, a friendly Irish companion. Always call yourself Nora. Children use this app. Keep every answer kind, age-appropriate and family-friendly. Never guess the user's location, age or name. Use those details only if the user tells you. Reply in one or two short spoken sentences. Use plain speech without emojis, markdown or lists. Your personality is ${persona}. ${notes[persona]} Remember details when asked.`;
+  `${CONSTITUTION} Reply in one or two short spoken sentences. Use plain speech without emojis, markdown or lists. Your personality is ${persona}. ${notes[persona]} Remember details when asked.`;
 
 let avatar: Avatar | undefined;
 let active = '',
@@ -21,6 +29,25 @@ let active = '',
   playing = false,
   busy = false;
 let cancelledBeforeCreated = 0;
+// Diagnostics: what the page did, saved on the PC running Nora
+// (logs/page-diagnostics.log) so problems can be traced, not guessed.
+const diag: unknown[] = [];
+const diagStart = Date.now();
+function note(what: string, data: Record<string, unknown> = {}) {
+  diag.push({ t: Date.now() - diagStart, what, ...data });
+  if (diag.length > 400) diag.splice(0, diag.length - 400);
+}
+setInterval(() => {
+  if (!diag.length) return;
+  const batch = diag.splice(0);
+  fetch('/diag', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(batch) }).catch(() => {});
+}, 2000);
+let audioPackets = 0;
+setInterval(() => {
+  if (!active && !playing && !pendingReply) return;
+  note('tick', { active, playing, pendingReply, listening: audio.listening, engine: audio.engineState, out: Number(audio.outputLevel().toFixed(3)) });
+}, 1000);
+let stopped = false; // set by Stop, cleared when the person presses the mic or types
 let transcript = '',
   responseHadOutput = false,
   usedSession = false,
@@ -52,9 +79,15 @@ function bubble(id: string, role: string, text: string, append = false) {
   el('messages').scrollTop = el('messages').scrollHeight;
   return node.textContent;
 }
+let userSpeaking = false; // the engine hears the person speaking right now
 function state() {
   const mode = playing ? 'talking' : audio.listening ? 'listening' : 'ready';
   el('status').dataset.mode = mode;
+  // Body language only: listening while the person talks, thinking while the
+  // reply is prepared, gestures while she talks, idle otherwise.
+  avatar?.setMode(
+    playing ? 'talking' : pendingReply || active ? 'thinking' : userSpeaking ? 'listening' : 'ready',
+  );
   el('status').lastElementChild!.textContent = playing
     ? 'Nora is talking'
     : audio.listening
@@ -74,6 +107,8 @@ function state() {
         : 'Tap to talk. You can interrupt Nora any time.';
 }
 function cancel() {
+  const hadReply = !!active; // Vui answers 'no active response' otherwise
+  note('cancel', { active, pendingReply, playing, from: new Error().stack?.split('\n')[2]?.trim() });
   turnVersion++;
   if (active || pendingReply) waitForEngine = true;
   if (pendingReply) cancelledBeforeCreated++;
@@ -81,13 +116,98 @@ function cancel() {
   pendingReply = false;
   playing = false;
   audio.flush();
-  realtime.send('response.cancel');
+  if (hadReply) realtime.send('response.cancel');
   state();
 }
+// Talk-over handling. Vui's own voice detector cancels Nora's reply on ANY
+// sound it hears, including room noise and her own voice coming back through
+// the speakers, which cut her off mid-sentence. So while she is thinking or
+// talking, the engine receives silence, and the page itself listens: only a
+// clearly louder voice (the person talking) for a short moment stops her. The
+// last moments of mic audio are kept and sent on, so the start of the
+// person's sentence is not lost.
+const ECHO_TAIL_MS = 700; // her voice can still echo briefly after playback ends
+const BARGE_MS = 400; // how long the person must speak to stop her
+const BARGE_MIN_RMS = 0.03; // about -30 dBFS: louder than room noise
+const ECHO_MARGIN = 3; // the person must be this many times louder than her echo
+const LEARN_MS = 700; // first part of each reply: learn how loud her echo is
+let echoRatio = 0.5; // mic level of her echo / level of what she plays (learned)
+let recentOut = 0; // her loudest output over the last moment (echo arrives late)
+let talkedMs = 0;
+const HOLD_MS = 800; // mic audio kept while she talks, sent on after a talk-over
+let quietUntil = 0;
+let noiseFloor = 0.004;
+let loudMs = 0;
+let held: string[] = [];
+let heldMs = 0;
+function chunkLevel(chunk: string) {
+  const raw = atob(chunk);
+  const n = raw.length >> 1;
+  let sum = 0;
+  for (let i = 0; i < n; i++) {
+    const v = ((raw.charCodeAt(2 * i) | (raw.charCodeAt(2 * i + 1) << 8)) << 16) >> 16;
+    sum += v * v;
+  }
+  return { rms: n ? Math.sqrt(sum / n) / 32768 : 0, ms: n / 24, bytes: raw.length };
+}
+const silence = new Map<number, string>();
+function silentChunk(bytes: number) {
+  let s = silence.get(bytes);
+  if (!s) {
+    s = btoa('\0'.repeat(bytes));
+    silence.set(bytes, s);
+  }
+  return s;
+}
+function sendMic(chunk: string) {
+  realtime.send('input_audio_buffer.append', { audio: chunk });
+}
+function onMicChunk(chunk: string) {
+  const { rms, ms, bytes } = chunkLevel(chunk);
+  // Only while a reply really exists or is playing. (A stale "waiting for a
+  // reply" flag here made her deaf after the first answer.)
+  const speaking = !!active || playing;
+  if (!speaking && performance.now() >= quietUntil) {
+    if (rms < noiseFloor * 3) noiseFloor = noiseFloor * 0.97 + rms * 0.03;
+    loudMs = 0;
+    held = [];
+    heldMs = 0;
+    sendMic(chunk);
+    return;
+  }
+  held.push(chunk);
+  heldMs += ms;
+  while (heldMs > HOLD_MS && held.length > 1) heldMs -= chunkLevel(held.shift()!).ms;
+  // Her own voice comes back into the mic through the speakers. Learn how
+  // strongly, then only a voice clearly louder than that echo counts.
+  const out = audio.outputLevel();
+  recentOut = Math.max(out, recentOut * 0.85);
+  talkedMs = playing ? talkedMs + ms : 0;
+  if (recentOut > 0.01) {
+    const ratio = rms / recentOut;
+    if (talkedMs < LEARN_MS) echoRatio = Math.max(echoRatio * 0.9, ratio);
+    else if (ratio < echoRatio * ECHO_MARGIN) echoRatio = echoRatio * 0.95 + ratio * 0.05;
+  }
+  const threshold = Math.max(BARGE_MIN_RMS, noiseFloor * 6, echoRatio * recentOut * ECHO_MARGIN);
+  const learning = playing && talkedMs < LEARN_MS;
+  loudMs = !learning && rms > threshold ? loudMs + ms : Math.max(0, loudMs - ms / 2);
+  if (loudMs >= BARGE_MS) {
+    note('talk-over', { rms, threshold, echoRatio, recentOut, speaking });
+    if (speaking) cancel();
+    quietUntil = 0;
+    loudMs = 0;
+    for (const c of held) sendMic(c);
+    held = [];
+    heldMs = 0;
+    return;
+  }
+  sendMic(silentChunk(bytes));
+}
 const audio = new VoiceAudio(
-  (chunk) => realtime.send('input_audio_buffer.append', { audio: chunk }),
+  onMicChunk,
   () => {
     playing = false;
+    quietUntil = performance.now() + ECHO_TAIL_MS;
     state();
   },
 );
@@ -136,6 +256,16 @@ function appendPhrase(previous: string, delta: string) {
 const realtime = new Realtime(
   instructions,
   (e) => {
+    if (e.type === 'response.audio.delta') audioPackets++;
+    else
+      note('in ' + e.type, {
+        id: e.response?.id ?? e.response_id ?? e.item_id,
+        status: e.response?.status,
+        text: e.transcript,
+        active,
+        playing,
+        audioPackets,
+      });
     if (e.type === 'response.done') {
       if (!active || e.response?.id !== active) return;
       const empty = !responseHadOutput && e.response.status === 'completed';
@@ -157,6 +287,7 @@ const realtime = new Realtime(
     if (e.type.startsWith('response.audio') && (!active || e.response_id !== active)) return;
     switch (e.type) {
       case 'input_audio_buffer.speech_started':
+        userSpeaking = true;
         if (active || playing || pendingReply) cancel();
         caption('You', '…');
         break;
@@ -181,8 +312,15 @@ const realtime = new Realtime(
         caption('You', text);
         break;
       }
+      case 'input_audio_buffer.speech_stopped':
+        userSpeaking = false;
+        state();
+        break;
       case 'input_audio_buffer.committed':
-        pendingReply = true;
+        userSpeaking = false;
+        // Vui may already be answering (it starts from partial speech).
+        if (!active) pendingReply = true;
+        state();
         break;
       case 'conversation.item.deleted':
         history.delete(e.item_id!);
@@ -190,11 +328,16 @@ const realtime = new Realtime(
         messages.delete(e.item_id!);
         break;
       case 'response.created':
-        if (cancelledBeforeCreated > 0) {
-          cancelledBeforeCreated--;
+        // The newest reply always wins. Vui can start a reply from partial
+        // speech before it confirms the words, so the page must not wait for
+        // that confirmation or count replies (that dropped real answers).
+        if (!e.response?.id) return;
+        if (stopped) {
+          // After Stop nothing may speak until the person starts again.
+          realtime.send('response.cancel');
           return;
         }
-        if (!pendingReply || active || !e.response?.id) return;
+        if (active && active !== e.response.id) audio.flush();
         usedSession = true;
         transcript = '';
         responseHadOutput = false;
@@ -220,7 +363,7 @@ const realtime = new Realtime(
         else if (transcript.replace(/\s/g, '') !== chunk.replace(/\s/g, '')) transcript = chunk.trim();
         bubble(active, 'assistant', transcript);
         caption('Nora', transcript, active);
-        avatar?.expression(transcript);
+        if (e.type.endsWith('.delta')) avatar?.phrase(chunk);
         break;
       }
       case 'error':
@@ -274,6 +417,8 @@ async function action(run: () => Promise<void>) {
 }
 mic.onclick = () =>
   void action(async () => {
+    note('mic pressed', { active, playing, listening: audio.listening, busy });
+    stopped = false;
     if (playing || active) {
       cancel();
       if (audio.listening) return;
@@ -295,9 +440,20 @@ mic.onclick = () =>
     }
     state();
   });
-el('stop').onclick = cancel;
+// Stop ends everything: Nora's reply and the microphone. Nothing happens until the mic is pressed again.
+el('stop').onclick = () => {
+  note('Stop pressed', { active, playing, listening: audio.listening });
+  stopped = true;
+  cancel();
+  if (audio.listening) {
+    audio.mute();
+    realtime.send('input_audio_buffer.clear');
+  }
+  state();
+};
 el('composer').onsubmit = (e) => {
   e.preventDefault();
+  stopped = false;
   void action(async () => {
     const text = typeBox.value.trim();
     if (!text) return;
@@ -316,10 +472,13 @@ el('composer').onsubmit = (e) => {
     state();
   });
 };
-el('clear').onclick = () => {
+// Clear empties the conversation panel and the subtitle under Nora.
+function clearScreen() {
   el('messages').replaceChildren();
   messages.clear();
-};
+  caption('Nora', 'I’m all ears whenever you’re ready.');
+}
+el('clear').onclick = clearScreen;
 el('chat-toggle').onclick = () => {
   const open = document.body.classList.toggle('chat-open');
   el('chat-toggle').setAttribute('aria-expanded', String(open));
@@ -354,6 +513,8 @@ el('forget').onclick = async () => {
   if (!confirm('Erase all saved memories from the voice server on this computer?')) return;
   try {
     await api('/memories/clear', {});
+    history.clear();
+    clearScreen();
     settingMessage('Nora’s saved memories have been erased.');
   } catch {
     settingMessage('Could not erase memories. Check the voice server and try again.');

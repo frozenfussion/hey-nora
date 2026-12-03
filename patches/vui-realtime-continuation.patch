@@ -1,0 +1,18 @@
+diff --git a/src/vui/serving/stream/realtime/sinks.py b/src/vui/serving/stream/realtime/sinks.py
+index fb44b57..50df9be 100644
+--- a/src/vui/serving/stream/realtime/sinks.py
++++ b/src/vui/serving/stream/realtime/sinks.py
+@@ -53,11 +53,11 @@ class RealtimeRecordingSink:
+         self._samples_recorded = 0
+         self._audio_16k_chunks: list[np.ndarray] = []
+ 
+-    def start_recording(self):
++    def start_recording(self, *, continuation: bool = False):
+         self.recording = True
+         self._samples_recorded = 0
+         self._audio_16k_chunks = []
+-        self.srv.tts_cmd_queue.put({"cmd": "stream_start"})
++        self.srv.tts_cmd_queue.put({"cmd": "stream_start", "continuation": continuation})
+ 
+     def stop_recording(self) -> float:
+         self.recording = False
