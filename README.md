@@ -1,3 +1,9 @@
+<p align="center">
+  <a href="docs/demo/hey-nora-demo.mp4"><img src="docs/demo/hey-nora-demo.gif" alt="Nora answering a question, gesturing while she talks" width="720"></a>
+</p>
+<p align="center"><b>Hey Nora</b>: a talking 3D companion that runs on your own PC.<br>
+<a href="docs/demo/hey-nora-demo.mp4">Watch the full 1-minute video with sound</a></p>
+
 # QUICK GUIDE
 
 Hey Nora is a talking 3D companion. Nora hears you through the mic on your computer or phone. Your PC makes her replies.
@@ -5,10 +11,6 @@ Hey Nora is a talking 3D companion. Nora hears you through the mic on your compu
 **What it looks like**
 
 <img src="docs/images/13-app-ready.png" alt="Nora ready on the desktop" width="480">
-
-**Watch her talk** (1 minute, with sound). Click the picture to open the video.
-
-[<img src="docs/demo/hey-nora-demo-poster.jpg" alt="Demo video of talking with Nora" width="480">](docs/demo/hey-nora-demo.mp4)
 
 **Please note:** this is a fun weekend project, not a finished product. It works, but there is plenty left to improve. See [What we had to fix](#what-we-had-to-fix) and [Still to do](#still-to-do). Feel free to change it and make it better.
 
