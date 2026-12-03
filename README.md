@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="docs/demo/hey-nora-demo.mp4"><img src="docs/demo/hey-nora-demo.gif" alt="Nora answering a question, gesturing while she talks" width="720"></a>
+  <a href="https://github.com/frozenfussion/hey-nora/raw/main/docs/demo/hey-nora-demo.mp4"><img src="docs/demo/hey-nora-demo.gif" alt="Nora answering a question, gesturing while she talks" width="720"></a>
 </p>
 <p align="center"><b>Hey Nora</b>: a talking 3D companion that runs on your own PC.<br>
-<a href="docs/demo/hey-nora-demo.mp4">Watch the full 1-minute video with sound</a></p>
+<a href="https://github.com/frozenfussion/hey-nora/raw/main/docs/demo/hey-nora-demo.mp4">Download the full 1-minute video with sound</a> (4 MB)</p>
 
 # QUICK GUIDE
 
